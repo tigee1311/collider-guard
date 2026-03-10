@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+
+# Data artefacts (regenerated at runtime)
+data/*.csv
+data/*.pkl
+data/*.joblib
+data/models/
+
+# Keep the data directory itself
+!data/.gitkeep
