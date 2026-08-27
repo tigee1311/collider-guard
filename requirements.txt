@@ -1,7 +1,11 @@
-pandas>=2.0
-numpy>=1.24
-scikit-learn>=1.3
-matplotlib>=3.7
-plotly>=5.15
-streamlit>=1.30
-joblib>=1.3
+# Upper bounds keep a clean checkout reproducible: the next majors of these
+# projects have historically shipped breaking API changes.
+pandas>=2.0,<4
+numpy>=1.24,<3
+# TSNE(max_iter=...) — `n_iter` was renamed in scikit-learn 1.5.
+scikit-learn>=1.5,<2
+matplotlib>=3.7,<4
+plotly>=5.15,<8
+# st.plotly_chart/st.dataframe width="stretch" landed in Streamlit 1.49.
+streamlit>=1.49,<2
+joblib>=1.3,<2
