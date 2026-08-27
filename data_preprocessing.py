@@ -21,6 +21,16 @@ SCALER_PATH = DATA_DIR / "feature_scaler.joblib"
 
 SEED = 42
 
+# Heavy-tailed kinematic variables produce extreme standard scores; clipping
+# keeps PCA/t-SNE from being dominated by a handful of events.
+CLIP_SIGMA = 10.0
+
+
+def _scale(raw: pd.DataFrame, scaler: StandardScaler) -> pd.DataFrame:
+    """Fit *scaler* on *raw* and return the clipped, standardised frame."""
+    scaled_arr = np.clip(scaler.fit_transform(raw.values), -CLIP_SIGMA, CLIP_SIGMA)
+    return pd.DataFrame(scaled_arr, columns=raw.columns, index=raw.index)
+
 
 def preprocess(
     n_sample: int = 50_000,
@@ -43,8 +53,7 @@ def preprocess(
     if PROCESSED_PATH.exists() and not force:
         raw = pd.read_csv(PROCESSED_PATH, index_col="event_id")
         scaler = StandardScaler()
-        scaled_arr = scaler.fit_transform(raw.values)
-        scaled = pd.DataFrame(scaled_arr, columns=raw.columns, index=raw.index)
+        scaled = _scale(raw, scaler)
         print(f"Loaded cached processed features ({len(raw):,} events)")
         return raw, scaled, scaler
 
@@ -56,9 +65,7 @@ def preprocess(
     raw = raw.replace([np.inf, -np.inf], np.nan).fillna(0)
 
     scaler = StandardScaler()
-    scaled_arr = scaler.fit_transform(raw.values)
-    scaled_arr = np.clip(scaled_arr, -10, 10)
-    scaled = pd.DataFrame(scaled_arr, columns=raw.columns, index=raw.index)
+    scaled = _scale(raw, scaler)
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     raw.to_csv(PROCESSED_PATH)
