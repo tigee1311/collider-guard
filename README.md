@@ -8,12 +8,12 @@ Research-quality exploratory tool for **CERN particle collision anomaly analysis
 collider_guard/
 │
 ├── app.py                          Streamlit dashboard (5 pages)
-├── dataset_downloader.py           Stream-downloads HIGGS data from UCI (~13 MB)
+├── dataset_downloader.py           Stream-downloads HIGGS data from UCI (~13 MB, `--offline` fallback)
 ├── data_loader.py                  Raw CSV loading and cleaning
 ├── data_preprocessing.py           Normalization, derived features, caching
 ├── train_model.py                  Multi-model training pipeline
 ├── explainability.py               Z-score feature attribution per event
-├── generate_sample_data.py         (legacy) synthetic data generator
+├── generate_sample_data.py         Synthetic data generator (HIGGS + legacy schemas)
 ├── requirements.txt
 │
 ├── data/
@@ -77,10 +77,13 @@ Reference: Baldi, Sadowski, Whiteson — *Searching for Exotic Particles in High
 
 ## Quick Start
 
+Requires Python 3.11+.
+
 ```bash
-cd collider_guard
+cd collider-guard
 
 # 1. Install dependencies
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 # 2. Download 50,000 real CERN collision events
@@ -91,6 +94,31 @@ python train_model.py
 
 # 4. Launch the dashboard
 streamlit run app.py
+```
+
+### Running offline
+
+`dataset_downloader.py` needs outbound HTTPS to `archive.ics.uci.edu`.  If that
+host is unreachable the download exits with a clear message rather than a
+traceback, and you can substitute a synthetic dataset with the identical
+29-column schema:
+
+```bash
+python dataset_downloader.py --offline --n-rows 10000
+python train_model.py --n-sample 10000 --skip-tsne
+streamlit run app.py
+```
+
+The synthetic events reproduce the *shape* of the HIGGS feature space (heavy-tailed
+pT, standard-normal pseudorapidity, discretised b-tags, unit-scale invariant masses)
+so every code path exercises realistically — but they are **not** real CERN
+measurements, so no physics conclusion should be drawn from them.
+
+The same generator is available directly:
+
+```bash
+python generate_sample_data.py --schema higgs --n-events 10000
+python generate_sample_data.py --schema particles   # legacy per-particle rows
 ```
 
 ## Dashboard Pages
@@ -120,6 +148,8 @@ Overlaid score distributions, model agreement bar chart, score correlation scatt
 | svm_subsample | 5,000 | `--svm-subsample` | OneClassSVM training subset size |
 | seed | 42 | `--seed` | Random seed for reproducibility |
 | skip_tsne | false | `--skip-tsne` | Skip t-SNE computation |
+
+`dataset_downloader.py` takes `--n-rows` (default 50,000) and `--offline`.
 
 ## License
 
