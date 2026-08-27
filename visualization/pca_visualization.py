@@ -29,9 +29,12 @@ def compute_tsne(
     perplexity: float = 30.0,
     max_iter: int = 1000,
 ) -> np.ndarray:
+    # scikit-learn requires perplexity < n_samples; clamp so small runs
+    # (e.g. `train_model.py --n-sample 500`) still produce an embedding.
+    effective_perplexity = max(2.0, min(perplexity, (len(X_scaled) - 1) / 3.0))
     tsne = TSNE(
         n_components=n_components,
-        perplexity=perplexity,
+        perplexity=effective_perplexity,
         max_iter=max_iter,
         random_state=42,
         init="pca",

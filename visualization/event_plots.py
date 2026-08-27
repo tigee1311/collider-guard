@@ -13,7 +13,6 @@ matplotlib.use("Agg")
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
-import plotly.figure_factory as ff
 import pandas as pd
 
 
@@ -199,14 +198,16 @@ def model_score_comparison(scores_dict: dict[str, np.ndarray]) -> go.Figure:
 
 def model_agreement_bar(consensus_votes: np.ndarray) -> go.Figure:
     """Bar chart showing how many events are flagged by 0, 1, 2, or 3 models."""
-    n_models = int(consensus_votes.max()) + 1 if len(consensus_votes) else 3
-    counts = [(consensus_votes == v).sum() for v in range(n_models + 1)]
-    labels = [f"{v} model{'s' if v != 1 else ''}" for v in range(n_models + 1)]
-    colors = ["#00CC96", "#636EFA", "#FFA15A", "#EF553B"]
+    n_models = int(consensus_votes.max()) if len(consensus_votes) else 3
+    vote_levels = range(n_models + 1)
+    counts = [int((consensus_votes == v).sum()) for v in vote_levels]
+    labels = [f"{v} model{'s' if v != 1 else ''}" for v in vote_levels]
+    palette = ["#00CC96", "#636EFA", "#FFA15A", "#EF553B"]
+    colors = [palette[v % len(palette)] for v in vote_levels]
 
     fig = go.Figure(go.Bar(
         x=labels, y=counts,
-        marker_color=colors[: len(counts)],
+        marker_color=colors,
         text=counts, textposition="auto",
     ))
     fig.update_layout(
