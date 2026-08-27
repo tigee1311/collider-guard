@@ -22,6 +22,8 @@ from sklearn.preprocessing import MinMaxScaler
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+from dataset_downloader import DatasetUnavailable  # noqa: E402
+
 PROJECT_DIR = pathlib.Path(__file__).resolve().parent
 DATA_DIR = PROJECT_DIR / "data"
 RESULTS_PATH = DATA_DIR / "anomaly_results.csv"
@@ -41,7 +43,11 @@ st.set_page_config(page_title="ColliderGuard", page_icon="⚛️", layout="wide"
 
 @st.cache_resource(show_spinner=False)
 def bootstrap_pipeline() -> bool:
-    """Run the full pipeline if results don't exist. Returns True when ready."""
+    """Run the full pipeline if results don't exist. Returns True when ready.
+
+    Raises ``DatasetUnavailable`` if the HIGGS data cannot be fetched.  Streamlit
+    does not cache failed calls, so the download is retried on the next rerun.
+    """
     if RESULTS_PATH.exists() and EMBEDDINGS_PATH.exists():
         return True
 
@@ -60,7 +66,11 @@ def bootstrap_pipeline() -> bool:
     # Step 1: Download
     pbar.progress(5, text="Downloading HIGGS data from CERN/UCI …")
     if not DEST_PATH.exists():
-        stream_download(n_rows=CLOUD_N_SAMPLE)
+        try:
+            stream_download(n_rows=CLOUD_N_SAMPLE)
+        except Exception:
+            holder.empty()
+            raise
     pbar.progress(25, text="Download complete.")
 
     # Step 2: Preprocess
@@ -115,7 +125,16 @@ def bootstrap_pipeline() -> bool:
     return True
 
 
-bootstrap_pipeline()
+try:
+    bootstrap_pipeline()
+except DatasetUnavailable as exc:
+    st.title("⚛️ ColliderGuard")
+    st.error(str(exc))
+    st.info(
+        "After `data/higgs_raw.csv` exists, run `python train_model.py` and "
+        "reload this page."
+    )
+    st.stop()
 
 # ── Imports (after bootstrap ensures artefacts exist) ────────────────────────
 
@@ -246,7 +265,7 @@ with page_overview:
     st.subheader("Anomaly Score Distribution (Isolation Forest)")
     st.plotly_chart(
         anomaly_score_histogram(if_scores, model_name="Isolation Forest"),
-        use_container_width=True,
+        width="stretch",
     )
 
     st.subheader("Feature Scatter — All Events")
@@ -260,7 +279,7 @@ with page_overview:
 
     st.plotly_chart(
         feature_scatter(results, ov_x, ov_y, is_anomaly, if_scores),
-        use_container_width=True,
+        width="stretch",
     )
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -279,7 +298,7 @@ with page_features:
 
     st.plotly_chart(
         feature_distribution(results, sel_feat, is_anomaly=is_anomaly if split_class else None),
-        use_container_width=True,
+        width="stretch",
     )
 
     st.divider()
@@ -288,7 +307,7 @@ with page_features:
     n_heatmap = st.slider("Number of features to show", 5, len(feature_cols), min(15, len(feature_cols)), key="hm_n")
     st.plotly_chart(
         correlation_heatmap(results, columns=feature_cols[:n_heatmap]),
-        use_container_width=True,
+        width="stretch",
     )
 
     st.divider()
@@ -302,14 +321,14 @@ with page_features:
 
     st.plotly_chart(
         feature_scatter(results, fe_sx, fe_sy, is_anomaly, if_scores),
-        use_container_width=True,
+        width="stretch",
     )
 
     if importance is not None and not importance.empty:
         st.divider()
         st.subheader("Global Feature Importance (Anomaly Drivers)")
         st.caption("How often each feature appears as a top z-score contributor across all anomalous events.")
-        st.dataframe(importance.head(20), use_container_width=True, hide_index=True)
+        st.dataframe(importance.head(20), width="stretch", hide_index=True)
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE 3 — EVENT MAP (PCA / t-SNE)
@@ -325,10 +344,10 @@ with page_map:
 
         if map_method == "PCA" and "pca_1" in embeddings.columns:
             coords = embeddings[["pca_1", "pca_2"]].values
-            st.plotly_chart(pca_scatter(coords, is_anomaly, if_scores), use_container_width=True)
+            st.plotly_chart(pca_scatter(coords, is_anomaly, if_scores), width="stretch")
         elif map_method == "t-SNE" and "tsne_1" in embeddings.columns:
             coords = embeddings[["tsne_1", "tsne_2"]].values
-            st.plotly_chart(tsne_scatter(coords, is_anomaly, if_scores), use_container_width=True)
+            st.plotly_chart(tsne_scatter(coords, is_anomaly, if_scores), width="stretch")
         elif map_method == "t-SNE":
             st.info("t-SNE embeddings not available.")
 
@@ -354,6 +373,11 @@ with page_inspector:
     id_pool = results.index[is_anomaly].tolist() if show_anom_only else results.index.tolist()
     if sort_by_score and "score_iforest" in results.columns:
         id_pool = results.loc[id_pool].sort_values("score_iforest").index.tolist()
+
+    if not id_pool:
+        # An empty options list would break st.selectbox; fall back to all events.
+        st.info("No anomalous events were flagged — showing all events instead.")
+        id_pool = results.index.tolist()
 
     selected_event = st.selectbox("Select Event ID", options=id_pool, index=0, key="insp_sel")
     row = results.loc[selected_event]
@@ -385,14 +409,14 @@ with page_inspector:
 
     with col_gauge:
         if_score = row.get("score_iforest", 0)
-        st.plotly_chart(anomaly_score_gauge(float(if_score)), use_container_width=True)
+        st.plotly_chart(anomaly_score_gauge(float(if_score)), width="stretch")
 
     st.divider()
 
     st.subheader("Anomaly Explanation — Top Feature Deviations")
     raw_features = results[feature_cols]
     event_exp = explain_event(selected_event, raw_features, top_n=10)
-    st.plotly_chart(feature_importance_bar(event_exp), use_container_width=True)
+    st.plotly_chart(feature_importance_bar(event_exp), width="stretch")
 
     st.divider()
 
@@ -403,10 +427,10 @@ with page_inspector:
         scaler.fit_transform(results[radar_cols]),
         columns=radar_cols, index=results.index,
     )
-    st.plotly_chart(event_radar(normed.loc[selected_event], radar_cols), use_container_width=True)
+    st.plotly_chart(event_radar(normed.loc[selected_event], radar_cols), width="stretch")
 
     with st.expander("All feature values"):
-        st.dataframe(row[feature_cols].to_frame().T, use_container_width=True)
+        st.dataframe(row[feature_cols].to_frame().T, width="stretch")
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # PAGE 5 — MODEL COMPARISON
@@ -416,12 +440,12 @@ with page_compare:
     st.header("Model Comparison")
 
     st.subheader("Score Distributions")
-    st.plotly_chart(model_score_comparison(scores_dict), use_container_width=True)
+    st.plotly_chart(model_score_comparison(scores_dict), width="stretch")
 
     st.divider()
 
     st.subheader("Model Agreement")
-    st.plotly_chart(model_agreement_bar(consensus_votes), use_container_width=True)
+    st.plotly_chart(model_agreement_bar(consensus_votes), width="stretch")
 
     st.divider()
 
@@ -443,7 +467,7 @@ with page_compare:
     display_cols = [f"score_{n}" for n in MODEL_NAMES if f"score_{n}" in top_df.columns]
     if "consensus_votes" in top_df.columns:
         display_cols += ["consensus_votes"]
-    st.dataframe(top_df[display_cols].head(top_n), use_container_width=True)
+    st.dataframe(top_df[display_cols].head(top_n), width="stretch")
 
     st.divider()
 
@@ -458,5 +482,5 @@ with page_compare:
     if cmp_x != cmp_y:
         st.plotly_chart(
             feature_scatter(results, f"score_{cmp_x}", f"score_{cmp_y}", is_anomaly, if_scores),
-            use_container_width=True,
+            width="stretch",
         )
